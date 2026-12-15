@@ -1,0 +1,26 @@
+{
+  "image": "grace_hopper.jpg",
+  "weights": "ViT_B_16_Weights.IMAGENET1K_V1",
+  "predicted_class": {
+    "index": 652,
+    "label": "military uniform",
+    "probability": 0.6659166812896729
+  },
+  "patch_grid_rows_cols": [
+    14,
+    14
+  ],
+  "occlusion": {
+    "status": "completed",
+    "patches_per_group": 20,
+    "baseline_logit": 8.950435638427734,
+    "highest": {
+      "masked_logit": 4.1526994705200195,
+      "drop": 4.797736167907715
+    },
+    "lowest": {
+      "masked_logit": 8.408504486083984,
+      "drop": 0.54193115234375
+    }
+  }
+}
