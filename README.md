@@ -1,6 +1,6 @@
 # Visualizing a Vision Transformer prediction
 
-**Prepared for Shivani Raman · Final-year college project**
+**Prepared By Shivani Raman · Final-year college project**
 
 All model, visualization and validation code is in [visualize.py](visualize.py).
 
