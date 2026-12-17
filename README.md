@@ -1,58 +1,196 @@
-# Visualizing a Vision Transformer prediction
 
-**Prepared By Shivani Raman · Final-year college project**
+# Visualizing a Vision Transformer Prediction
 
-All model, visualization and validation code is in [visualize.py](visualize.py).
+**Prepared by Shivani Raman | Final-year B.E. Computer Science and Engineering With a specialization in AI**
 
-This project uses PyTorch and a pretrained Vision Transformer (ViT-B/16) to classify a photo and highlight regions that support the winning class. On the bundled portrait of Grace Hopper, it predicts **military uniform (66.59%)**. The brightest orange highlight crosses the decorated band of her cap. The map also gives some weight to the flag behind her.
+## Overview
 
-| Original photograph | Class-specific Grad-CAM overlay |
-| --- | --- |
-| ![Original U.S. Navy portrait of Grace Hopper](examples/grace_hopper.jpg) | ![Orange highlights on the band of the cap and part of the flag](outputs/overlay.png) |
+This project explores how a Vision Transformer (ViT) makes image classification predictions and which image regions contribute to its predicted class.
 
-## Run it
+It uses PyTorch and a pretrained ViT-B/16 model to classify an input image and generate a class-specific patch relevance visualization.
 
-New to Python? Follow the [VS Code and GitHub walkthrough](WALKTHROUGH.md). With Python 3.11 or 3.12 installed, open a terminal in the folder containing this README.
+For the bundled portrait of Grace Hopper, the model predicts **military uniform with 66.59% confidence**.
 
-**Windows PowerShell**
+The visualization highlights regions that contribute to the selected prediction. In this example, the strongest highlighted region appears around the decorated band of her cap, with additional relevance assigned to parts of the flag in the background.
 
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe visualize.py --validate
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+The goal was not just to display a prediction, but to make the model's decision easier to inspect visually.
+
+## Example Visualization
+
+| Original photograph | Class-specific patch relevance overlay |
+|---|---|
+| ![Original U.S. Navy portrait of Grace Hopper](examples/grace_hopper.jpg) | ![Patch relevance overlay](outputs/overlay.png) |
+
+## Approach
+
+### 1. Vision Transformer
+
+The project uses a pretrained Vision Transformer (ViT-B/16).
+
+The input image is divided into patches, which are processed by the transformer to produce a classification prediction.
+
+For a 224 × 224 input image with a patch size of 16 × 16, the image is represented by a 14 × 14 grid, giving 196 image patches.
+
+### 2. Patch Relevance Visualization
+
+A custom gradient-based approach is used to estimate the relevance of image patches for the predicted class.
+
+The implementation:
+- Loads the pretrained ViT-B/16 model.
+- Performs image classification.
+- Selects the predicted class.
+- Uses gradient information to estimate patch-level relevance.
+- Maps the relevance values back to the image.
+- Generates an overlay to make important regions easier to inspect.
+
+The visualization is implemented directly using PyTorch rather than relying on an existing Grad-CAM or model interpretability library.
+
+### 3. Validation
+
+The project includes validation checks to examine whether the highlighted regions are meaningfully related to the model's prediction.
+
+An occlusion-based check compares the prediction score before and after masking selected image regions.
+
+For the bundled example, the recorded baseline score was 8.9504, while the highest-relevance masked region produced a score drop of 4.7977.
+
+This provides a useful sanity check for the visualization, although it does not establish that the explanation is universally faithful.
+
+## Project Structure
+
+```text
+detect-technologies-model-visualization/
+│
+├── examples/
+│   └── grace_hopper.jpg
+│
+├── outputs/
+│   └── overlay.png
+│
+├── tests/
+│
+├── visualize.py
+├── visualize_compare.py
+├── requirements.txt
+├── README.md
+├── WALKTHROUGH.md
+└── .gitignore
 ```
 
-**macOS (Apple silicon) or Linux**
+The main model visualization and validation logic is implemented in `visualize.py`.
+
+The comparison workflow is available in `visualize_compare.py`, with automated tests in the `tests/` directory.
+
+## Installation and Setup
+
+### Requirements
+
+- Python 3.11 or 3.12
+- pip
+- PyTorch
+- Torchvision
+- Internet connection for downloading pretrained model weights when required
+
+Clone the repository:
 
 ```bash
-python3.11 -m venv .venv
-./.venv/bin/python -m pip install -r requirements.txt
-./.venv/bin/python visualize.py --validate
-./.venv/bin/python -m unittest discover -s tests -v
+git clone https://github.com/Shivaniraman0812/detect-technologies-model-visualization.git
+
+cd detect-technologies-model-visualization
 ```
 
-On Linux, append `--index-url https://download.pytorch.org/whl/cpu` to the pip install command for a smaller CPU-only installation. If you installed Python 3.12, replace `-3.11` with `-3.12` on Windows or `python3.11` with `python3.12` elsewhere. The first run downloads about 330 MiB of pretrained weights and caches them. Inference runs on CPU. The script writes the full-resolution PNG and a JSON report to `outputs/`. To try your own photo, add `--image "your photo.jpg" --output-dir my-results` to the visualization command.
+Create a virtual environment:
 
-## How the heatmap works
+```bash
+python -m venv .venv
+```
 
-1. **Preprocess.** Load TorchVision’s explicit ImageNet-1K V1 weights, resize the RGB image’s short side to 256, take the central 224 × 224 crop, and apply the checkpoint’s normalization. Each 16 × 16 patch becomes one token. The 196 patch tokens form a 14 × 14 grid. A separate class token supplies the classifier’s final image representation. [Model and preprocessing](https://docs.pytorch.org/vision/0.23/models/generated/torchvision.models.vit_b_16.html)
-2. **Target the class score.** Run the model in evaluation mode. Retain the normalized token activations immediately before the final self-attention operation (`model.encoder.layers[-1].ln_1`). At this layer, patch information can still reach the class token. The classification head reads only the class token after the last block, so hooking that block’s output would yield zero gradients for its patch tokens.
-3. **Calculate Grad-CAM directly in PyTorch.** Differentiate the predicted class’s raw score with respect to the captured activations. Discard the class token, average the gradients across the 196 patches to get one weight per feature channel, and take a weighted sum of channels at each patch. Keep positive scores with ReLU and rescale the map to 0–1 per image. A constant map produces an untinted image. [Original Grad-CAM paper](https://openaccess.thecvf.com/content_ICCV_2017/papers/Selvaraju_Grad-CAM_Visual_Explanations_ICCV_2017_paper.pdf)
-4. **Draw on the original.** Reshape the 196 scores to their grid, bilinearly interpolate them, and reverse the resize and crop coordinates. Stronger orange means greater relative positive support. Unseen margins retain the original pixels. The smooth overlay has an underlying resolution of 14 × 14 patches.
+Activate it on Windows:
 
-## Validation
+```powershell
+.venv\Scripts\activate
+```
 
-The five offline tests cover a hand-calculated Grad-CAM example, a flat map, class-dependent gradients with unchanged prediction scores, overlay alignment on portrait and landscape images, and equal-size patch masking with the original class held fixed.
+Activate it on Linux or macOS:
 
-The sample run used the pretrained classifier on the bundled photo and replaced 20 out of 196 patches at a time with the ImageNet mean color. The validation function measures the **same original class** after each change. A logit is the raw model score before converting it to a probability.
+```bash
+source .venv/bin/activate
+```
 
-| Input to the model | Military uniform logit | Drop from original |
-| --- | ---: | ---: |
-| Original model crop | 8.950 | — |
-| Cover the 20 highest-ranked patches | 4.153 | 4.798 |
-| Cover the 20 lowest-ranked patches | 8.408 | 0.542 |
+Install dependencies:
 
-The larger drop for the highlighted patches supports the ranking on this photograph. Masking changes the input and Grad-CAM is a local approximation. Other images can give a different ordering. [Full run values](outputs/validation.json)
+```bash
+pip install -r requirements.txt
+```
 
-**Image credit.** Official portrait of Commodore Grace M. Hopper, James S. Davis, U.S. Navy, January 20, 1984. The bundled JPEG is the Matplotlib sample copy. The photograph is in the public domain in the United States. [Photo record](https://commons.wikimedia.org/wiki/File:Grace_Hopper.jpg)
+For a detailed beginner-friendly setup, refer to [WALKTHROUGH.md](WALKTHROUGH.md).
+
+## Running the Visualization
+
+Run the main visualization script:
+
+```bash
+python visualize.py
+```
+
+The script performs image classification and generates the corresponding visualization.
+
+The generated output is saved in the `outputs/` directory.
+
+To run validation:
+
+```bash
+python visualize.py --validate
+```
+
+The validation results are saved as a JSON file alongside the generated visualization outputs.
+
+## Running Tests
+
+Run the automated tests using:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+The latest recorded local test run completed successfully:
+
+```text
+Ran 5 tests
+OK
+```
+
+## Design Decisions
+
+A pretrained ViT-B/16 model was selected to explore patch-based image representations and understand how transformer-based image classification can be inspected.
+
+The visualization method was implemented using PyTorch gradients and patch-level relevance rather than depending on a ready-made interpretability library.
+
+The occlusion-based validation was included as an additional check to examine whether masking highly relevant regions affects the prediction score.
+
+## Limitations
+
+- The visualization is an approximation of model relevance, not a complete explanation of the model's internal reasoning.
+- Highlighted regions do not necessarily represent objects or meaningful semantic boundaries.
+- Occlusion results can depend on the masking method and selected image regions.
+- The current validation uses a limited number of example images.
+- Results from one image should not be treated as evidence of general explanation quality.
+
+## Future Improvements
+
+With more development time, I would focus on:
+
+1. Testing the visualization on a larger and more diverse image set.
+2. Comparing patch relevance with other explainability approaches.
+3. Improving the consistency and interpretability of relevance maps.
+4. Evaluating explanations using more systematic faithfulness tests.
+5. Studying how different transformer layers contribute to the final prediction.
+
+## Conclusion
+
+This project helped me understand how Vision Transformers process images and how gradient-based methods can be used to inspect their predictions.
+
+Implementing the visualization directly with PyTorch also provided practical experience with transformer architectures, gradient computation, image patches and model validation.
+
+## Repository
+
+[GitHub – Detect Technologies Model Visualization](https://github.com/Shivaniraman0812/detect-technologies-model-visualization)
